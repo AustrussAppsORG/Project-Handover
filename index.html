@@ -2650,9 +2650,22 @@ function buildLockedHTMLString(s, date) {
           ${meta.description ? `<div style="font-size:13px;font-weight:600;color:${C_DARK};margin-bottom:${meta.notes ? '4px' : '0'}">📍 ${esc(meta.description)}</div>` : ''}
           ${meta.notes ? `<div style="font-size:12px;color:${C_MUTED}">${esc(meta.notes)}</div>` : ''}
         </div>` : ''}
+        ${isPdfSrc(img.src) ? pdfBlock(img) : `
         <img src="${img.src}" alt="${esc(img.name)}" style="width:100%;height:auto;display:block;margin:0 auto">
-        <div style="background:${C_PALE2};padding:6px 14px;font-size:12px;color:${C_MUTED};font-weight:500">📄 ${esc(img.name)}</div>
+        <div style="background:${C_PALE2};padding:6px 14px;font-size:12px;color:${C_MUTED};font-weight:500">📄 ${esc(img.name)}</div>`}
       </div>`;
+  // A PDF can't be drawn as an <img>: show it as an attachment with a link.
+  // An inline one (not saved to the database yet) has no usable link.
+  const pdfBlock = img => `
+        <div style="display:flex;align-items:center;gap:14px;padding:14px;background:${C_PALE2}">
+          <div style="font-size:32px;line-height:1">📄</div>
+          <div style="flex:1;min-width:0">
+            <div style="font-size:11px;font-weight:700;letter-spacing:.06em;color:${C_MUTED}">PDF ATTACHMENT</div>
+            <div style="font-size:14px;font-weight:600;color:${C_DARK};word-break:break-word">${esc(img.name || 'Attachment.pdf')}</div>
+          </div>
+          ${img.src.startsWith('data:') ? '' :
+            `<a href="${esc(img.src)}" target="_blank" rel="noopener" style="color:${C_ORANGE};font-weight:700;font-size:13px;white-space:nowrap">Open PDF ↗</a>`}
+        </div>`;
   const renderImgs = (imgs, label, showMeta) => {
     if (!imgs || !imgs.length) return `<div style="padding:16px;color:#aaa;font-size:13px">No ${label} uploaded</div>`;
     return imgs.map(img => imgBlock(img, showMeta ? img : null)).join('');
