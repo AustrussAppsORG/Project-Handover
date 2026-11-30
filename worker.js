@@ -10,11 +10,13 @@
 // 2026-10-26): anyone with the link can use the app. The one secret is
 // SMARTSHEET_TOKEN, used read-only for the Project Admin sheet.
 
-const IMAGE_KEY = /^[0-9a-f]{64}\.(png|jpg|jpeg|gif|webp|bmp|svg)$/;
+// PDFs (scope plans) go here too: kept inline they bloated a job's JSON to
+// 20+ MB and every save hit Supabase's statement timeout.
+const IMAGE_KEY = /^[0-9a-f]{64}\.(png|jpg|jpeg|gif|webp|bmp|svg|pdf)$/;
 const MAX_BYTES = 25 * 1024 * 1024;
 const CONTENT_TYPES = {
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
-  webp: "image/webp", bmp: "image/bmp", svg: "image/svg+xml",
+  webp: "image/webp", bmp: "image/bmp", svg: "image/svg+xml", pdf: "application/pdf",
 };
 
 export default {
@@ -74,8 +76,11 @@ async function getImage(request, env, key) {
   object.writeHttpMetadata(headers);
   headers.set("ETag", object.httpEtag);
   headers.set("Cache-Control", "public, max-age=31536000, immutable");
-  // Same origin as the app: stop an uploaded SVG from running script.
-  headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+  // Same origin as the app: stop an uploaded SVG from running script. Chrome
+  // refuses to open a sandboxed PDF, so PDFs only get the no-sniff header.
+  if (!key.endsWith(".pdf")) {
+    headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+  }
   headers.set("X-Content-Type-Options", "nosniff");
 
   if (!("body" in object)) return new Response(null, { status: 304, headers });
