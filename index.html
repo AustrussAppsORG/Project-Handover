@@ -1121,7 +1121,7 @@
           <div class="img-panel-header">📐 Scope Diagrams / Plans</div>
           <div class="img-panel-body">
             <div class="drop-zone" id="dropScope" onclick="document.getElementById('fileScope').click()" ondragover="dragOver(event,'dropScope')" ondragleave="dragLeave('dropScope')" ondrop="dropFiles(event,'scopeImages','dropScope')">
-              <input type="file" id="fileScope" accept="image/*" multiple onchange="handleFiles(this.files,'scopeImages')">
+              <input type="file" id="fileScope" accept="image/*,application/pdf" multiple onchange="handleFiles(this.files,'scopeImages')">
               ⬆ Drop images here or click to browse<br>
               <span style="font-size:11px">PNG, JPG, PDF preview supported</span>
             </div>
@@ -2031,8 +2031,16 @@ function removeLink(i) {
 // ════════════════════════════════════════════════════
 // IMAGE HANDLING
 // ════════════════════════════════════════════════════
+function isPdfSrc(src) {
+  return /^data:application\/pdf/i.test(src || '') || /\.pdf$/i.test(src || '');
+}
+
 function handleFiles(files, galleryId) {
-  Array.from(files).forEach(f => {
+  const all = Array.from(files);
+  // Drag-and-drop skips the picker's accept filter: keep to images and PDFs.
+  const ok = all.filter(f => /^image\//.test(f.type) || f.type === 'application/pdf');
+  if (ok.length < all.length) showToast('⚠ Only images and PDFs can be added here');
+  ok.forEach(f => {
     const reader = new FileReader();
     reader.onload = e => {
       state[galleryId].push({ name: f.name, src: e.target.result, description: '', notes: '' });
@@ -2051,7 +2059,11 @@ function renderImages(galleryId) {
     const div = document.createElement('div');
     div.className = 'img-thumb';
     div.innerHTML = `
-      <img src="${img.src}" alt="${escHtml(img.name)}" title="${escHtml(img.name)}">
+      ${isPdfSrc(img.src) && !img.src.startsWith('data:')
+        ? `<a href="${img.src}" target="_blank" rel="noopener" title="${escHtml(img.name)}" style="display:flex;align-items:center;justify-content:center;height:140px;font-size:40px;text-decoration:none;background:var(--input)">📄 PDF</a>`
+        : isPdfSrc(img.src)
+        ? `<div title="${escHtml(img.name)}" style="display:flex;align-items:center;justify-content:center;height:140px;font-size:40px;background:var(--input)">📄 PDF</div>`
+        : `<img src="${img.src}" alt="${escHtml(img.name)}" title="${escHtml(img.name)}">`}
       <button class="remove-img" onclick="removeImage('${galleryId}',${i})">✕ Remove</button>
       <div class="img-caption">📄 ${escHtml(img.name)}</div>
       ${showMeta ? `
@@ -3718,7 +3730,9 @@ function cloudSnapshot() {
 }
 
 // ── Images ─────────────────────────────────────────
-const IMAGE_EXT = { png:'png', jpeg:'jpg', jpg:'jpg', gif:'gif', webp:'webp', bmp:'bmp', 'svg+xml':'svg' };
+const IMAGE_EXT = { png:'png', jpeg:'jpg', jpg:'jpg', gif:'gif', webp:'webp', bmp:'bmp', 'svg+xml':'svg', pdf:'pdf' };
+// Anything inline the app can send to R2. Must match the Worker's list.
+const UPLOADABLE = /^data:(?:image\/([a-z0-9.+-]+)|application\/(pdf));base64,/i;
 
 async function sha256Hex(bytes) {
   const d = await crypto.subtle.digest('SHA-256', bytes);
@@ -3726,8 +3740,8 @@ async function sha256Hex(bytes) {
 }
 
 async function uploadDataUrl(dataUrl) {
-  const m = /^data:image\/([a-z0-9.+-]+);base64,/i.exec(dataUrl);
-  const ext = m && IMAGE_EXT[m[1].toLowerCase()];
+  const m = UPLOADABLE.exec(dataUrl);
+  const ext = m && IMAGE_EXT[(m[1] || m[2]).toLowerCase()];
   if (!ext) return dataUrl;                  // unusual format: leave it inline
   const bin = atob(dataUrl.slice(m[0].length));
   const bytes = new Uint8Array(bin.length);
@@ -3743,11 +3757,11 @@ async function uploadDataUrl(dataUrl) {
   return '/images/' + key;
 }
 
-// Replaces every base64 image anywhere in obj with its R2 URL, in place.
+// Replaces every base64 image or PDF anywhere in obj with its R2 URL, in place.
 async function uploadImagesIn(obj) {
   for (const k of Object.keys(obj)) {
     const v = obj[k];
-    if (typeof v === 'string' && v.startsWith('data:image/')) obj[k] = await uploadDataUrl(v);
+    if (typeof v === 'string' && UPLOADABLE.test(v)) obj[k] = await uploadDataUrl(v);
     else if (v && typeof v === 'object') await uploadImagesIn(v);
   }
 }
